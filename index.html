@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bedside Voice">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Bedside Voice</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel2: #273449; --text: #f8fafc; --muted: #94a3b8;
+    --accent: #38bdf8; --yes: #16a34a; --no: #dc2626; --urgent: #b91c1c; --line: #334155;
+    --cell: 160px; --fs: 20px; --emoji: 44px; --gap: 10px; --dwell-ms: 1200ms;
+  }
+  body.light {
+    --bg: #f1f5f9; --panel: #ffffff; --panel2: #e2e8f0; --text: #0f172a; --muted: #475569;
+    --line: #cbd5e1;
+  }
+  body.size-S { --cell: 120px; --fs: 17px; --emoji: 34px; }
+  body.size-L { --cell: 210px; --fs: 25px; --emoji: 58px; }
+  body.size-XL { --cell: 270px; --fs: 30px; --emoji: 72px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 600 var(--fs)/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    display: grid; grid-template-rows: auto auto 1fr; overflow: hidden;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    user-select: none; -webkit-user-select: none;
+  }
+  button {
+    font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent;
+    border-radius: 16px; position: relative; overflow: hidden; touch-action: manipulation;
+  }
+  button:focus-visible { outline: 4px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- Message bar ---------- */
+  #top { display: flex; gap: var(--gap); padding: var(--gap); background: var(--panel); border-bottom: 2px solid var(--line); }
+  #msg {
+    flex: 1; min-height: 84px; background: var(--bg); border: 2px solid var(--line); border-radius: 16px;
+    padding: 12px 16px; font-size: calc(var(--fs) * 1.5); display: flex; align-items: center;
+    overflow-wrap: anywhere; cursor: pointer;
+  }
+  #msg.empty { color: var(--muted); font-weight: 500; font-size: var(--fs); }
+  #msg .caret { display: inline-block; width: 3px; height: 1.1em; background: var(--accent); margin-left: 3px; animation: blink 1s steps(1) infinite; vertical-align: middle; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .tool { min-width: 84px; background: var(--panel2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 10px; font-size: calc(var(--fs) * .75); }
+  .tool .e { font-size: calc(var(--emoji) * .7); line-height: 1; }
+  .tool.speak { background: var(--accent); color: #04263a; min-width: 110px; }
+  .tool.yes { background: var(--yes); color: #fff; min-width: 110px; font-size: calc(var(--fs) * 1.2); }
+  .tool.no { background: var(--no); color: #fff; min-width: 110px; font-size: calc(var(--fs) * 1.2); }
+  .tool.alert { background: #f59e0b; color: #2b1700; }
+
+  /* ---------- Tabs ---------- */
+  #tabs { display: flex; gap: 8px; padding: 8px var(--gap); overflow-x: auto; background: var(--bg); border-bottom: 2px solid var(--line); scrollbar-width: none; }
+  #tabs::-webkit-scrollbar { display: none; }
+  #tabs button { flex: 0 0 auto; background: var(--panel); padding: 10px 16px; display: flex; align-items: center; gap: 8px; font-size: calc(var(--fs) * .85); border-color: var(--line); }
+  #tabs button .e { font-size: calc(var(--fs) * 1.2); }
+  #tabs button.on { background: var(--accent); color: #04263a; border-color: var(--accent); }
+
+  /* ---------- Main area ---------- */
+  #main { overflow-y: auto; padding: var(--gap); padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom)); }
+  h2 { margin: 6px 4px 12px; font-size: calc(var(--fs) * 1.05); color: var(--muted); font-weight: 600; }
+  h2:not(:first-child) { margin-top: 22px; }
+  .grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr)); }
+  .cell {
+    background: var(--panel); border-color: var(--line); min-height: calc(var(--cell) * .78);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; text-align: center;
+  }
+  .cell .e { font-size: var(--emoji); line-height: 1; }
+  .cell.urgent { background: var(--urgent); border-color: #ef4444; color: #fff; }
+  .cell.flash, .tool.flash { filter: brightness(1.5); transform: scale(.97); }
+  .cell.yesbig, .cell.nobig { min-height: 38vh; font-size: calc(var(--fs) * 2.6); color: #fff; }
+  .cell.yesbig { background: var(--yes); border-color: #22c55e; }
+  .cell.nobig { background: var(--no); border-color: #ef4444; }
+  .cell.yesbig .e, .cell.nobig .e { font-size: calc(var(--emoji) * 2); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-bottom: var(--gap); }
+
+  /* Pain scale */
+  .pain { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; }
+  .pain button { min-height: calc(var(--cell) * .9); color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: calc(var(--fs) * 1.7); padding: 4px; }
+  .pain button small { font-size: calc(var(--fs) * .55); font-weight: 600; margin-top: 4px; }
+  @media (max-width: 760px) { .pain { grid-template-columns: repeat(6, 1fr); } }
+
+  /* Core words: fixed positions so the motor pattern never changes */
+  .core { display: grid; gap: 8px; grid-template-columns: repeat(8, minmax(90px, 1fr)); }
+  .core button { min-height: calc(var(--cell) * .55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; color: #111; border-color: rgba(0,0,0,.15); }
+  .core button .e { font-size: calc(var(--emoji) * .7); line-height: 1; }
+  .c-pron { background: #fde047; } .c-verb { background: #86efac; } .c-desc { background: #93c5fd; }
+  .c-noun { background: #fdba74; } .c-q { background: #d8b4fe; } .c-soc { background: #f9a8d4; } .c-small { background: #e2e8f0; }
+  .c-body { background: #99f6e4; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 4px 0; font-size: calc(var(--fs) * .7); color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; background: var(--c); }
+
+  /* Keyboard */
+  .pred { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--cell) * .9), 1fr)); gap: 8px; margin-bottom: 12px; min-height: 64px; }
+  .pred button { background: var(--panel2); min-height: 64px; border-color: var(--accent); }
+  .kb { display: flex; flex-direction: column; gap: 8px; }
+  .kb .row { display: flex; gap: 8px; justify-content: center; }
+  .kb button { flex: 1 1 0; max-width: calc(var(--cell) * .75); min-height: calc(var(--cell) * .55); background: var(--panel); border-color: var(--line); font-size: calc(var(--fs) * 1.4); text-transform: uppercase; }
+  .kb button.wide { max-width: none; flex: 3 1 0; font-size: var(--fs); text-transform: none; }
+  .kb button.mid { flex: 1.5 1 0; font-size: var(--fs); text-transform: none; }
+
+  /* My phrases / settings */
+  .row-form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  input[type=text], select { font: inherit; font-weight: 500; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--text); flex: 1; min-width: 200px; user-select: text; -webkit-user-select: text; }
+  .btn2 { background: var(--panel2); padding: 12px 18px; border-color: var(--line); }
+  .btn2.primary { background: var(--accent); color: #04263a; }
+  .cell .del { position: absolute; top: 6px; right: 6px; background: var(--no); color: #fff; border-radius: 50%; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .settings { display: grid; gap: 18px; max-width: 760px; }
+  .settings label { display: grid; gap: 8px; font-weight: 600; }
+  .settings .hint { color: var(--muted); font-weight: 500; font-size: calc(var(--fs) * .75); }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { background: var(--panel); border-color: var(--line); padding: 10px 18px; }
+  .seg button.on { background: var(--accent); color: #04263a; border-color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 34px; }
+  .empty-note { color: var(--muted); font-weight: 500; padding: 20px 6px; }
+
+  /* Dwell (hover-to-select) progress */
+  button.dwelling::after {
+    content: ""; position: absolute; left: 0; bottom: 0; height: 8px; width: 0; background: var(--accent);
+    animation: dwell var(--dwell-ms) linear forwards;
+  }
+  @keyframes dwell { to { width: 100%; } }
+
+  /* Full-screen "show" overlay for reading across the room */
+  #show { position: fixed; inset: 0; background: #000; color: #fff; display: none; flex-direction: column; z-index: 10; }
+  #show.on { display: flex; }
+  #show .txt { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4vw; font-size: clamp(40px, 9vw, 140px); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+  #show.flip .txt { transform: rotate(180deg); }
+  #show .bar { display: flex; gap: 10px; padding: 12px; justify-content: center; }
+  #show .bar button { background: #222; color: #fff; padding: 14px 26px; font-size: 22px; }
+  /* Follow-up chooser (e.g. which restraint) */
+  #choice { position: fixed; inset: 0; background: rgba(2,6,23,.85); display: none; align-items: center; justify-content: center; z-index: 8; padding: 3vw; }
+  #choice.on { display: flex; }
+  #choice .box { background: var(--panel); border: 2px solid var(--line); border-radius: 24px; padding: 22px; width: min(1100px, 100%); }
+  #choice h3 { margin: 0 0 18px; text-align: center; font-size: calc(var(--fs) * 1.5); }
+  #choice .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+  #choice .opts .cell { min-height: 34vh; font-size: calc(var(--fs) * 1.5); }
+  #choice .opts .cell .e { font-size: calc(var(--emoji) * 1.6); }
+  #choice .cancel { margin-top: var(--gap); width: 100%; padding: 18px; background: var(--panel2); border-color: var(--line); }
+  #alertFlash { position: fixed; inset: 0; pointer-events: none; z-index: 9; }
+  #alertFlash.on { animation: aflash .5s 6 alternate; }
+  @keyframes aflash { from { background: rgba(245,158,11,0); } to { background: rgba(245,158,11,.55); } }
+
+  @media (max-width: 760px) {
+    #top { flex-wrap: wrap; }
+    #msg { flex-basis: 100%; }
+    .tool { flex: 1; min-width: 0; }
+  }
+</style>
+</head>
+<body class="size-M">
+
+<div id="top">
+  <div id="msg" title="Tap to show full screen"></div>
+  <button class="tool speak" id="bSpeak" aria-label="Speak message"><span class="e">🔊</span>Speak</button>
+  <button class="tool" id="bBack" aria-label="Delete last word"><span class="e">⌫</span>Delete</button>
+  <button class="tool" id="bClear" aria-label="Clear message"><span class="e">✖️</span>Clear</button>
+  <button class="tool yes" id="bYes">Yes</button>
+  <button class="tool no" id="bNo">No</button>
+  <button class="tool alert" id="bAlert" aria-label="Call for attention"><span class="e">🔔</span>Help!</button>
+</div>
+<nav id="tabs"></nav>
+<main id="main"></main>
+
+<div id="show">
+  <div class="txt" id="showTxt"></div>
+  <div class="bar">
+    <button id="showSpeak">🔊 Speak</button>
+    <button id="showFlip">🔄 Flip</button>
+    <button id="showClose">✖️ Close</button>
+  </div>
+</div>
+<div id="choice" role="dialog" aria-modal="true"></div>
+<div id="alertFlash"></div>
+
+<script>
+/* =====================================================================
+   Bedside Voice — a free communication board for people who cannot
+   speak (intubated, trached, post-stroke, ALS, etc.). No server, no
+   account, no tracking. Everything is stored on this device only.
+   ===================================================================== */
+
+const $ = (s, el = document) => el.querySelector(s);
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem('bv_' + k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('bv_' + k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------------- Vocabulary ---------------- */
+// Needs board: the things ICU patients most often try to say.
+const NEEDS = [
+  { e: '😣', t: 'Pain', s: 'I am in pain.', u: 1, go: 'pain' },
+  { e: '😮‍💨', t: "Can't breathe", s: "I can't breathe well.", u: 1 },
+  { e: '💨', t: 'Suction', s: 'I need suctioning, please.', u: 1 },
+  { e: '🧑‍⚕️', t: 'Get my nurse', s: 'Please get my nurse.', u: 1 },
+  { e: '🫗', t: 'Choking', s: 'I feel like I am choking.', u: 1 },
+  { e: '🖐️', t: 'Loosen my restraint', s: 'Please loosen my restraint.', u: 1, ask: 'restraint' },
+  { e: '😨', t: 'Scared', s: 'I am scared.' },
+  { e: '👄', t: 'Mouth dry', s: 'My mouth is dry. Can I have a mouth swab, please?' },
+  { e: '🩺', t: 'The tube', s: 'The breathing tube is bothering me.' },
+  { e: '🛏️', t: 'Move me', s: 'Please help me change position.' },
+  { e: '⬆️', t: 'Sit up', s: 'Please raise the head of my bed.' },
+  { e: '⬇️', t: 'Lie down', s: 'Please lower the head of my bed.' },
+  { e: '🥶', t: 'Cold', s: 'I am cold. Can I have a blanket?' },
+  { e: '🥵', t: 'Hot', s: 'I am too hot.' },
+  { e: '🚽', t: 'Bathroom', s: 'I need to use the bathroom.' },
+  { e: '🤢', t: 'Nauseous', s: 'I feel sick to my stomach.' },
+  { e: '🐜', t: 'Itchy', s: 'I am itchy. Please scratch it.' },
+  { e: '❓', t: 'What happened?', s: 'What happened to me?' },
+  { e: '📍', t: 'Where am I?', s: 'Where am I?' },
+  { e: '📅', t: 'What day?', s: 'What day is it, and what time is it?' },
+  { e: '⏳', t: 'Tube out when?', s: 'When will the breathing tube come out?' },
+  { e: '👨‍👩‍👧', t: 'Family', s: 'I want to see my family.' },
+  { e: '📞', t: 'Call family', s: 'Please call my family.' },
+  { e: '😴', t: 'Sleep', s: 'I am tired. I want to sleep.' },
+  { e: '🌙', t: 'Lights off', s: 'Please turn the lights down.' },
+  { e: '🔇', t: 'Too loud', s: 'It is too loud in here.' },
+  { e: '👓', t: 'Glasses', s: 'I need my glasses.' },
+  { e: '🦻', t: 'Hearing aid', s: 'I need my hearing aids.' },
+  { e: '📺', t: 'TV / music', s: 'Please turn on the TV or some music.' },
+  { e: '🙏', t: 'Chaplain', s: 'I would like to see a chaplain.' },
+  { e: '✍️', t: 'Let me spell', s: '', go: 'abc' },
+];
+
+const QUICK = [
+  { e: '🤷', t: "I don't know", s: "I don't know." },
+  { e: '🤔', t: 'Maybe', s: 'Maybe.' },
+  { e: '✋', t: 'Wait', s: 'Wait, please.' },
+  { e: '🛑', t: 'Stop', s: 'Stop, please.' },
+  { e: '🔁', t: 'Say again', s: 'Please say that again.' },
+  { e: '🐢', t: 'Slower', s: 'Please talk slower.' },
+  { e: '👍', t: 'Okay', s: 'Okay.' },
+  { e: '💙', t: 'Thank you', s: 'Thank you.' },
+  { e: '❤️', t: 'I love you', s: 'I love you.' },
+  { e: '😕', t: "Don't understand", s: "I don't understand." },
+  { e: '⏭️', t: 'Not that', s: "No, that's not what I mean." },
+  { e: '🙂', t: 'Better', s: 'I feel better.' },
+];
+
+const BODY = [
+  ['🧠', 'Head', 'My head hurts.'], ['👁️', 'Eyes', 'My eyes hurt.'], ['👂', 'Ears', 'My ears hurt.'],
+  ['👄', 'Mouth', 'My mouth hurts.'], ['🗣️', 'Throat', 'My throat hurts.'], ['🦒', 'Neck', 'My neck hurts.'],
+  ['💪', 'Shoulder', 'My shoulder hurts.'], ['🫁', 'Chest', 'My chest hurts.'], ['❤️', 'Heart', 'My heart feels strange.'],
+  ['🫃', 'Stomach', 'My stomach hurts.'], ['🔙', 'Back', 'My back hurts.'], ['🍑', 'Bottom', 'My bottom is sore.'],
+  ['💪', 'Left arm', 'My left arm hurts.'], ['💪', 'Right arm', 'My right arm hurts.'], ['✋', 'Hands', 'My hands hurt.'],
+  ['🦵', 'Left leg', 'My left leg hurts.'], ['🦵', 'Right leg', 'My right leg hurts.'], ['🦶', 'Feet', 'My feet hurt.'],
+  ['💉', 'IV site', 'Where the IV is hurts.'], ['🩹', 'Wound', 'My wound or incision hurts.'], ['🩺', 'Tube', 'Where the tube is hurts.'],
+  ['🌡️', 'All over', 'I hurt all over.'],
+];
+const PAIN_KIND = [
+  ['🔪', 'Sharp'], ['🔨', 'Aching'], ['🔥', 'Burning'], ['💓', 'Throbbing'], ['🗜️', 'Pressure'], ['⚡', 'Shooting'],
+  ['🌀', 'Cramping'], ['📌', 'Stabbing'], ['🐜', 'Tingling / numb'],
+];
+const PAIN_CHANGE = [
+  ['📈', 'Worse', 'The pain is getting worse.'], ['📉', 'Better', 'The pain is getting better.'],
+  ['➖', 'Same', 'The pain is the same.'], ['💊', 'Medicine', 'Can I have pain medicine, please?'],
+  ['⏱️', 'Comes and goes', 'The pain comes and goes.'], ['♾️', 'Constant', 'The pain is constant.'],
+];
+const FEEL = [
+  ['😨', 'Scared'], ['😰', 'Anxious'], ['😢', 'Sad'], ['😔', 'Lonely'], ['😤', 'Frustrated'], ['😠', 'Angry'],
+  ['😵‍💫', 'Confused'], ['🥱', 'Bored'], ['😩', 'Exhausted'], ['😳', 'Embarrassed'], ['😐', 'Okay'], ['😌', 'Calm'],
+  ['🙂', 'Better'], ['🙏', 'Hopeful'], ['🥴', 'Dizzy'], ['😖', 'Uncomfortable'], ['🤯', 'Overwhelmed'], ['🫥', 'Strange'],
+];
+
+// Core words in FIXED positions (8 per row). Keeping every word in the same
+// place builds motor memory, so the user can find words without searching.
+const CORE = [
+  ['I','pron','🙋'], ['you','pron','👉'], ['want','verb','🤲'], ['need','verb','❗'], ['feel','verb','💭'], ['help','verb','🆘'], ['not','small','🚫'], ['more','desc','➕'],
+  ['me','pron','🙋'], ['my','pron','🫴'], ['have','verb','✊'], ['get','verb','🫳'], ['go','verb','🚶'], ['stop','verb','🛑'], ['please','soc','🙏'], ['thank you','soc','💙'],
+  ['it','pron','📦'], ['that','pron','👆'], ['is','small','🟰'], ['can','verb','✅'], ['see','verb','👀'], ['call','verb','📞'], ['yes','soc','👍'], ['no','soc','👎'],
+  ['what','q','❓'], ['where','q','📍'], ['when','q','🕐'], ['who','q','👤'], ['why','q','🤔'], ['how','q','🔧'], ['hurt','desc','🤕'], ['good','desc','😊'],
+  ['bad','desc','😞'], ['hot','desc','🥵'], ['cold','desc','🥶'], ['tired','desc','😴'], ['scared','desc','😨'], ['better','desc','📈'], ['worse','desc','📉'], ['now','small','⏰'],
+  ['water','noun','💧'], ['bed','noun','🛏️'], ['tube','noun','🩺'], ['medicine','noun','💊'], ['nurse','noun','🧑‍⚕️'], ['doctor','noun','👩‍⚕️'], ['family','noun','👨‍👩‍👧'], ['home','noun','🏠'],
+  ['and','small','➕'], ['to','small','➡️'], ['the','small','▫️'], ['a','small','▫️'], ['in','small','📥'], ['on','small','🔛'], ['up','small','⬆️'], ['down','small','⬇️'],
+];
+
+// Body words, also in fixed positions (8 per row), for sentences like "my left knee hurts".
+const BODY_WORDS = [
+  ['head','🧠'], ['face','🙂'], ['eyes','👁️'], ['ears','👂'], ['nose','👃'], ['mouth','👄'], ['teeth','🦷'], ['tongue','👅'],
+  ['throat','🗣️'], ['neck','🦒'], ['shoulder','🤷'], ['arm','💪'], ['elbow','🦾'], ['wrist','⌚'], ['hand','✋'], ['fingers','🖐️'],
+  ['chest','👕'], ['heart','🫀'], ['lungs','🫁'], ['stomach','🫃'], ['side','↔️'], ['back','🔙'], ['hip','🦴'], ['bottom','🍑'],
+  ['leg','🦵'], ['knee','🦿'], ['foot','🦶'], ['toes','👣'], ['skin','🧴'], ['left','⬅️'], ['right','➡️'], ['hurts','🤕'],
+];
+
+const WORDS = ('i you the a to and is it in my me not want need can do have get go see feel help please thank yes no what where when who why how ' +
+  'that this there here now later today tomorrow more less pain hurt hurts sore tired cold hot water ice bed tube nurse doctor family wife husband ' +
+  'son daughter mother father mom dad sister brother friend home hospital medicine bathroom sleep breathe breathing suction mouth throat head chest ' +
+  'stomach back leg arm hand foot feet blanket pillow light lights tv phone glasses call tell ask talk listen understand know think love okay good ' +
+  'bad better worse scared afraid anxious nervous confused lonely sad angry frustrated happy uncomfortable itchy dizzy sick nauseous move turn sit ' +
+  'lie up down left right over under with without about will would could should am are was be been being they them their we us our he she him her ' +
+  'his of for from at by on off out time day night morning evening long much many some any all again still just very really because if but so then ' +
+  'come came going gone done finished wait stop start open close remove take put give bring let make need wash clean dry wet change position pray ' +
+  'chaplain priest pastor money insurance work dog cat pet car keys bill bills worried worry die dying alive heart lungs kidney surgery test results').split(/\s+/);
+
+// Follow-up questions: after the first tap is spoken, ask for the detail.
+// Left is on the left and right is on the right, so the choice maps to the body.
+const ASK = {
+  restraint: () => choose('Which arm?', [
+    { e: '⬅️', t: 'My LEFT arm',  s: 'Please loosen the restraint on my left arm.' },
+    { e: '↔️', t: 'BOTH arms',    s: 'Please loosen the restraints on both of my arms.' },
+    { e: '➡️', t: 'My RIGHT arm', s: 'Please loosen the restraint on my right arm.' },
+  ]),
+};
+
+const TABS = [
+  { id: 'needs', e: '🆘', t: 'Needs' },
+  { id: 'yesno', e: '👍', t: 'Yes / No' },
+  { id: 'pain',  e: '🤕', t: 'Pain' },
+  { id: 'body',  e: '🧍', t: 'Where' },
+  { id: 'feel',  e: '💭', t: 'Feelings' },
+  { id: 'words', e: '🧩', t: 'Words' },
+  { id: 'abc',   e: '🔤', t: 'Spell' },
+  { id: 'mine',  e: '⭐', t: 'My Phrases' },
+  { id: 'recent',e: '🕘', t: 'Recent' },
+  { id: 'settings', e: '⚙️', t: 'Settings' },
+];
+
+/* ---------------- State ---------------- */
+const DEFAULTS = { voice: '', rate: 0.9, pitch: 1, volume: 1, size: 'M', theme: 'dark', dwell: false, dwellMs: 1200,
+                   kb: 'abc', speakWords: true, guardMs: 400 };
+let settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
+let history = store.get('history', []);
+let phrases = store.get('phrases', [
+  { e: '👋', t: 'Hello', s: 'Hello. I can hear you, but I cannot talk right now.' },
+  { e: '🧑‍⚕️', t: 'About me', s: 'I have a breathing tube, so I cannot speak. Please be patient while I point to words.' },
+]);
+let learned = store.get('learned', {});
+let msg = '';
+let msgDone = false; // true after a whole phrase was spoken: next word starts a new message
+let tab = 'needs';
+let editing = false;
+let voices = [];
+
+/* ---------------- Speech ---------------- */
+function loadVoices() {
+  voices = (window.speechSynthesis?.getVoices() || []).filter(v => /^en/i.test(v.lang) || true);
+  if (tab === 'settings') render();
+}
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
+function speak(text) {
+  if (!text || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = voices.find(v => v.voiceURI === settings.voice);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = settings.rate; u.pitch = settings.pitch; u.volume = settings.volume;
+  speechSynthesis.speak(u);
+}
+function remember(text) {
+  if (!text) return;
+  history = [text, ...history.filter(h => h !== text)].slice(0, 40);
+  store.set('history', history);
+  for (const w of text.toLowerCase().match(/[a-z']+/g) || []) learned[w] = (learned[w] || 0) + 1;
+  store.set('learned', learned);
+}
+// Speak a whole phrase now and show it in the message bar.
+function say(text) { if (!text) return; setMsg(text); msgDone = true; speak(text); remember(text); }
+function compose() { if (msgDone) { msg = ''; msgDone = false; } }
+
+/* ---------------- Message bar ---------------- */
+function setMsg(t) { msg = t; msgDone = false; renderMsg(); }
+function appendWord(w) {
+  compose();
+  const sep = msg && !/\s$/.test(msg) ? ' ' : '';
+  msg = msg + sep + w; renderMsg();
+  if (settings.speakWords) speak(w);
+}
+function renderMsg() {
+  const el = $('#msg');
+  if (!msg) { el.className = 'empty'; el.innerHTML = 'Tap a button to talk. Your words appear here.'; return; }
+  el.className = '';
+  el.textContent = msg;
+  if (tab === 'abc' || tab === 'words') el.insertAdjacentHTML('beforeend', '<span class="caret"></span>');
+}
+function deleteWord() { setMsg(msg.replace(/\s*\S+\s*$/, '')); if (tab === 'abc') render(); }
+
+/* ---------------- Alert ---------------- */
+let actx;
+function beep() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = i % 2 ? 660 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.4, t0 + i * 0.35 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.35 + 0.3);
+      o.connect(g).connect(actx.destination); o.start(t0 + i * 0.35); o.stop(t0 + i * 0.35 + 0.32);
+    }
+  } catch {}
+}
+function alertCall() {
+  beep();
+  const f = $('#alertFlash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  setTimeout(() => say('Please come here. I need help.'), 1100);
+}
+
+/* ---------------- UI helpers ---------------- */
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k.startsWith('on')) el[k] = v;
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) el.append(c.nodeType ? c : document.createTextNode(c));
+  return el;
+}
+function cell(e, t, onclick, cls = '') {
+  return h('button', { class: 'cell ' + cls, onclick, 'aria-label': t },
+    e ? h('span', { class: 'e' }, e) : null, h('span', {}, t));
+}
+const grid = (...kids) => h('div', { class: 'grid' }, ...kids);
+
+/* ---------------- Screens ---------------- */
+const screens = {
+  needs() {
+    return [
+      h('h2', {}, 'Tap what you need — it will be spoken out loud'),
+      grid(NEEDS.map(n => cell(n.e, n.t, () => { if (n.s) say(n.s); if (n.go) go(n.go); if (n.ask) ASK[n.ask](); }, n.u ? 'urgent' : ''))),
+    ];
+  },
+  yesno() {
+    return [
+      h('div', { class: 'two' },
+        cell('👍', 'YES', () => say('Yes.'), 'yesbig'),
+        cell('👎', 'NO', () => say('No.'), 'nobig')),
+      grid(QUICK.map(q => cell(q.e, q.t, () => say(q.s)))),
+    ];
+  },
+  pain() {
+    const words = ['No pain', '', 'Mild', '', 'Moderate', '', 'Bad', '', 'Severe', '', 'Worst'];
+    return [
+      h('h2', {}, 'How bad is the pain? (0 = none, 10 = worst ever)'),
+      h('div', { class: 'pain' }, Array.from({ length: 11 }, (_, i) =>
+        h('button', { style: `background:hsl(${120 - i * 12} 80% ${i > 7 ? 55 : 60}%)`,
+          onclick: () => say(i === 0 ? 'I have no pain.' : `My pain is ${i} out of 10.`) },
+          String(i), h('small', {}, words[i])))),
+      h('h2', {}, 'What does it feel like?'),
+      grid(PAIN_KIND.map(([e, t]) => cell(e, t, () => say(`It is a ${t.toLowerCase().replace(' / ', ' and ')} pain.`)))),
+      h('h2', {}, 'Is it changing?'),
+      grid(PAIN_CHANGE.map(([e, t, s]) => cell(e, t, () => say(s))),
+           cell('🧍', 'Show where', () => go('body'))),
+    ];
+  },
+  body() {
+    return [
+      h('h2', {}, 'Where is the problem?'),
+      grid(BODY.map(([e, t, s]) => cell(e, t, () => say(s)))),
+      h('h2', {}, 'Rate it'),
+      grid(cell('🤕', 'Pain scale 0–10', () => go('pain'))),
+    ];
+  },
+  feel() {
+    return [
+      h('h2', {}, 'How are you feeling?'),
+      grid(FEEL.map(([e, t]) => cell(e, t, () => say(`I feel ${t.toLowerCase()}.`)))),
+    ];
+  },
+  words() {
+    const cats = { pron: ['#fde047', 'People'], verb: ['#86efac', 'Actions'], desc: ['#93c5fd', 'Describing'],
+                   noun: ['#fdba74', 'Things'], q: ['#d8b4fe', 'Questions'], soc: ['#f9a8d4', 'Social'], small: ['#e2e8f0', 'Little words'],
+                   body: ['#99f6e4', 'Body'] };
+    return [
+      h('h2', {}, 'Build a sentence, then press 🔊 Speak. Words always stay in the same place.'),
+      h('div', { class: 'core' }, CORE.map(([w, c, e]) =>
+        h('button', { class: 'c-' + c, onclick: () => appendWord(w) }, h('span', { class: 'e' }, e), w))),
+      h('h2', {}, 'Body — e.g. “my” + “left” + “knee” + “hurts”'),
+      h('div', { class: 'core' }, BODY_WORDS.map(([w, e]) =>
+        h('button', { class: 'c-body', onclick: () => appendWord(w) }, h('span', { class: 'e' }, e), w))),
+      h('div', { class: 'legend' }, Object.values(cats).map(([c, n]) => h('span', { style: `--c:${c}` }, n))),
+    ];
+  },
+  abc() {
+    const cur = (msg.match(/([a-z']+)$/i) || [, ''])[1].toLowerCase();
+    const pool = [...new Set([...Object.keys(learned), ...WORDS, ...BODY_WORDS.map(b => b[0])])];
+    const rank = w => { const i = WORDS.indexOf(w); return i < 0 ? 9999 : i; };
+    let sugg = pool.filter(w => w.startsWith(cur) && w !== cur)
+      .sort((a, b) => (learned[b] || 0) - (learned[a] || 0) || rank(a) - rank(b) || a.length - b.length);
+    if (!cur) sugg = ['I', 'my', 'please', 'want', 'need', 'can', 'what', 'where'];
+    const pick = w => { compose(); msg = msg.slice(0, msg.length - cur.length) + w + ' '; renderMsg(); if (settings.speakWords) speak(w); render(); };
+    const type = ch => { compose(); msg += ch; renderMsg(); render(); };
+    const rows = settings.kb === 'qwerty'
+      ? ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
+      : ['abcdefg', 'hijklmn', 'opqrstu', 'vwxyz'];
+    return [
+      h('div', { class: 'pred' }, sugg.slice(0, 8).map(w => h('button', { onclick: () => pick(w) }, w))),
+      h('div', { class: 'kb' },
+        rows.map(r => h('div', { class: 'row' }, [...r].map(ch => h('button', { onclick: () => type(ch) }, ch)))),
+        h('div', { class: 'row' },
+          h('button', { class: 'mid', onclick: () => { msg = msg.slice(0, -1); renderMsg(); render(); } }, '⌫ Letter'),
+          h('button', { class: 'wide', onclick: () => type(' ') }, 'space'),
+          h('button', { class: 'mid', onclick: () => type('?') }, '?'),
+          h('button', { class: 'mid', onclick: () => type('.') }, '.'),
+          h('button', { class: 'mid', onclick: () => { const t = msg.trim(); speak(t); remember(t); } }, '🔊 Speak'))),
+    ];
+  },
+  mine() {
+    const input = h('input', { type: 'text', placeholder: 'Type a phrase, e.g. “Please call my daughter Maria”', id: 'newPhrase' });
+    const add = () => {
+      const s = input.value.trim() || msg.trim(); if (!s) return;
+      phrases.push({ e: '⭐', t: s.length > 28 ? s.slice(0, 26) + '…' : s, s });
+      store.set('phrases', phrases); render();
+    };
+    return [
+      h('h2', {}, 'Personal phrases — names, routines, things only you would say'),
+      h('div', { class: 'row-form' }, input,
+        h('button', { class: 'btn2 primary', onclick: add }, '➕ Add'),
+        h('button', { class: 'btn2', onclick: () => { editing = !editing; render(); } }, editing ? '✔ Done' : '✏️ Edit')),
+      phrases.length ? grid(phrases.map((p, i) => {
+        const b = cell(p.e, p.t, () => editing ? null : say(p.s));
+        if (editing) b.append(h('span', { class: 'del', onclick: ev => { ev.stopPropagation(); phrases.splice(i, 1); store.set('phrases', phrases); render(); } }, '✕'));
+        return b;
+      })) : h('div', { class: 'empty-note' }, 'No phrases yet. Type one above, or build a message and press Add with the box empty to save it.'),
+    ];
+  },
+  recent() {
+    return [
+      h('h2', {}, 'Things you said recently — tap to say again'),
+      history.length ? grid(history.map(t => cell('', t, () => say(t))))
+                     : h('div', { class: 'empty-note' }, 'Nothing yet.'),
+      history.length ? h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn2', onclick: () => { history = []; store.set('history', []); render(); } }, '🗑 Clear recent')) : null,
+    ];
+  },
+  settings() {
+    const set = (k, v, rerender = true) => { settings[k] = v; store.set('settings', settings); applySettings(); if (rerender) render(); };
+    const seg = (k, opts) => h('div', { class: 'seg' }, opts.map(([v, l]) =>
+      h('button', { class: settings[k] === v ? 'on' : '', onclick: () => set(k, v) }, l)));
+    const range = (k, min, max, step, fmt) => {
+      const out = h('span', { class: 'hint' }, fmt(settings[k]));
+      const r = h('input', { type: 'range', min, max, step, value: settings[k] });
+      r.oninput = () => { set(k, +r.value, false); out.textContent = fmt(+r.value); };
+      return [r, out];
+    };
+    const sel = h('select', { onchange: e => set('voice', e.target.value) },
+      h('option', { value: '' }, 'Default voice'),
+      voices.map(v => { const o = h('option', { value: v.voiceURI }, `${v.name} (${v.lang})`); if (v.voiceURI === settings.voice) o.selected = true; return o; }));
+    return [h('div', { class: 'settings' },
+      h('label', {}, 'Voice', sel, h('span', { class: 'hint' }, 'On a Mac, more natural voices can be added in System Settings → Accessibility → Spoken Content.')),
+      h('label', {}, 'Speaking speed', ...range('rate', 0.5, 1.5, 0.05, v => v.toFixed(2) + '×')),
+      h('label', {}, 'Volume', ...range('volume', 0, 1, 0.05, v => Math.round(v * 100) + '%')),
+      h('div', {}, h('button', { class: 'btn2 primary', onclick: () => speak('Hello. This is my voice.') }, '🔊 Test voice')),
+      h('label', {}, 'Button size', seg('size', [['S', 'Small'], ['M', 'Medium'], ['L', 'Large'], ['XL', 'Extra large']])),
+      h('label', {}, 'Colors', seg('theme', [['dark', 'Dark (easier at night)'], ['light', 'Light']])),
+      h('label', {}, 'Hover to select (dwell)', seg('dwell', [[false, 'Off'], [true, 'On']]),
+        h('span', { class: 'hint' }, 'For weak hands: resting the mouse pointer on a button selects it — no click needed. A bar fills up to show the timing.')),
+      settings.dwell ? h('label', {}, 'Hover time', ...range('dwellMs', 500, 3000, 100, v => (v / 1000).toFixed(1) + ' seconds')) : null,
+      h('label', {}, 'Ignore repeat taps for', ...range('guardMs', 0, 1500, 50, v => v ? (v / 1000).toFixed(2) + ' s (helps with tremor / accidental double taps)' : 'Off')),
+      h('label', {}, 'Speak each word as it is chosen', seg('speakWords', [[true, 'Yes'], [false, 'No']])),
+      h('label', {}, 'Spelling keyboard', seg('kb', [['abc', 'A B C order'], ['qwerty', 'QWERTY']])),
+      h('div', { class: 'hint' }, 'Bedside Voice is free and works offline. Everything stays on this device. ' +
+        'This is a communication aid, not a medical device — it does not replace a nurse call button.'),
+    )];
+  },
+};
+
+function closeChoice() { $('#choice').classList.remove('on'); $('#choice').replaceChildren(); }
+function choose(title, opts) {
+  $('#choice').replaceChildren(h('div', { class: 'box' },
+    h('h3', {}, title),
+    h('div', { class: 'opts' }, opts.map(o => cell(o.e, o.t, () => { closeChoice(); say(o.s); }))),
+    h('button', { class: 'cancel', onclick: closeChoice }, '✖ Cancel')));
+  $('#choice').classList.add('on');
+}
+
+function go(id) { tab = id; editing = false; render(); $('#main').scrollTop = 0; }
+function render() {
+  $('#tabs').replaceChildren(...TABS.map(t =>
+    h('button', { class: t.id === tab ? 'on' : '', onclick: () => go(t.id) }, h('span', { class: 'e' }, t.e), t.t)));
+  const active = document.activeElement?.id;
+  $('#main').replaceChildren(...[].concat(screens[tab]()).filter(Boolean));
+  if (active === 'newPhrase') $('#newPhrase')?.focus();
+  renderMsg();
+}
+function applySettings() {
+  document.body.className = `size-${settings.size}` + (settings.theme === 'light' ? ' light' : '');
+  document.documentElement.style.setProperty('--dwell-ms', settings.dwellMs + 'ms');
+}
+
+/* ---------------- Top bar ---------------- */
+$('#bSpeak').onclick = () => { const t = msg.trim(); if (t) { speak(t); remember(t); } };
+$('#bBack').onclick = deleteWord;
+$('#bClear').onclick = () => { setMsg(''); speechSynthesis?.cancel(); if (tab === 'abc') render(); };
+$('#bYes').onclick = () => say('Yes.');
+$('#bNo').onclick = () => say('No.');
+$('#bAlert').onclick = alertCall;
+$('#msg').onclick = () => { if (!msg.trim()) return; $('#showTxt').textContent = msg; $('#show').classList.add('on'); };
+$('#showClose').onclick = () => $('#show').classList.remove('on', 'flip');
+$('#showFlip').onclick = () => $('#show').classList.toggle('flip');
+$('#showSpeak').onclick = () => speak(msg);
+
+/* ---------------- Tap guard + feedback ---------------- */
+let lastBtn = null, lastAt = 0;
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const now = performance.now();
+  if (b === lastBtn && now - lastAt < settings.guardMs) { e.stopPropagation(); e.preventDefault(); return; }
+  lastBtn = b; lastAt = now;
+  b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 150);
+}, true);
+
+/* ---------------- Dwell (hover to select) ---------------- */
+let dwellBtn = null, dwellTimer = 0;
+function cancelDwell() { clearTimeout(dwellTimer); dwellBtn?.classList.remove('dwelling'); dwellBtn = null; }
+document.addEventListener('pointerover', e => {
+  if (!settings.dwell || e.pointerType !== 'mouse') return;
+  const b = e.target.closest('button');
+  if (b === dwellBtn) return;
+  cancelDwell();
+  if (!b) return;
+  dwellBtn = b; b.classList.add('dwelling');
+  dwellTimer = setTimeout(() => {
+    b.classList.remove('dwelling');
+    if (document.contains(b)) { lastBtn = null; b.click(); }
+    // After firing, the pointer must leave and come back before it fires again.
+  }, settings.dwellMs);
+});
+document.addEventListener('pointerout', e => {
+  if (dwellBtn && !dwellBtn.contains(e.relatedTarget)) cancelDwell();
+});
+
+/* ---------------- Keyboard (physical) for caregivers ---------------- */
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'Escape') { $('#show').classList.remove('on', 'flip'); closeChoice(); return; }
+  if (tab !== 'abc') return;
+  if (/^[a-z.,?' ]$/i.test(e.key)) { compose(); msg += e.key; renderMsg(); render(); e.preventDefault(); }
+  else if (e.key === 'Backspace') { msg = msg.slice(0, -1); renderMsg(); render(); e.preventDefault(); }
+  else if (e.key === 'Enter') { $('#bSpeak').click(); e.preventDefault(); }
+});
+
+applySettings();
+render();
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
