@@ -45,5 +45,27 @@ Then open http://localhost:8642.
 
 Settings, personal phrases and history are stored only on that device. Nothing is sent anywhere.
 
+Live site: https://mjahangirbaig.github.io/bedside-voice/
+
+## Install it as a real iPad app with Xcode (free Apple ID, re-install every 7 days)
+The `ios/` folder is an Xcode project. It bundles the same web app inside a native app.
+The app version also:
+- keeps the screen from locking,
+- speaks even when the iPad is set to silent,
+- uses the iPad's own voices, and
+- works with no internet.
+
+1. Open `ios/BedsideVoice.xcodeproj` in Xcode.
+2. Click **BedsideVoice** (the blue icon at the top left), then **Signing & Capabilities**. Under **Team**, choose your Apple ID, or **Add an Account…** if it isn't listed. A free Apple ID gives you a "Personal Team".
+   If Xcode says the bundle identifier is taken, change it to something unique, such as `com.yourname.bedsidevoice`.
+3. Plug the iPad into the Mac. On the iPad, tap **Trust**.
+4. On the iPad, turn on **Settings → Privacy & Security → Developer Mode**, then restart when asked.
+5. In Xcode's toolbar, choose your iPad as the run destination and press **▶ Run**.
+6. The first time, the iPad says "Untrusted Developer". Go to **Settings → General → VPN & Device Management**, tap your Apple ID, then tap **Trust**. Then open the app.
+
+**The 7‑day limit:** with a free Apple ID, the app stops opening after 7 days. To renew it, plug the
+iPad in and press **▶ Run** again. Saved phrases and settings are kept, as long as you don't delete the app.
+A paid Apple Developer account ($99/year) extends this to 1 year, and lets you share the app through TestFlight or the App Store.
+
 ## Disclaimer
 This is a communication aid, not a medical device. It doesn't replace the nurse call system.

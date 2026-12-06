@@ -32,7 +32,7 @@
     font: 600 var(--fs)/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     display: grid; grid-template-rows: auto auto 1fr; overflow: hidden;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-    user-select: none; -webkit-user-select: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   button {
     font: inherit; color: inherit; cursor: pointer; border: 2px solid transparent;
@@ -346,8 +346,19 @@ function loadVoices() {
 }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 
+// Inside the iPad app, speech goes to the iPad's native voice (works in silent mode too).
+const nativeSpeech = window.webkit?.messageHandlers?.bvSpeak;
+function stopSpeech() {
+  if (nativeSpeech) nativeSpeech.postMessage({ text: '' });
+  else window.speechSynthesis?.cancel();
+}
 function speak(text) {
-  if (!text || !('speechSynthesis' in window)) return;
+  if (!text) return;
+  if (nativeSpeech) {
+    nativeSpeech.postMessage({ text, rate: settings.rate, volume: settings.volume, voice: settings.voice || '' });
+    return;
+  }
+  if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const v = voices.find(v => v.voiceURI === settings.voice);
@@ -592,7 +603,7 @@ function applySettings() {
 /* ---------------- Top bar ---------------- */
 $('#bSpeak').onclick = () => { const t = msg.trim(); if (t) { speak(t); remember(t); } };
 $('#bBack').onclick = deleteWord;
-$('#bClear').onclick = () => { setMsg(''); speechSynthesis?.cancel(); if (tab === 'abc') render(); };
+$('#bClear').onclick = () => { setMsg(''); stopSpeech(); if (tab === 'abc') render(); };
 $('#bYes').onclick = () => say('Yes.');
 $('#bNo').onclick = () => say('No.');
 $('#bAlert').onclick = alertCall;
@@ -640,6 +651,16 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Backspace') { msg = msg.slice(0, -1); renderMsg(); render(); e.preventDefault(); }
   else if (e.key === 'Enter') { $('#bSpeak').click(); e.preventDefault(); }
 });
+
+/* ---------------- Keep the screen on ---------------- */
+// Asks the browser not to dim or lock the screen while the board is in use.
+let wakeLock = null;
+async function keepAwake() {
+  if (wakeLock || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch {}
+}
+document.addEventListener('pointerdown', keepAwake);
+document.addEventListener('visibilitychange', keepAwake);
 
 applySettings();
 render();
